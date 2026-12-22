@@ -37,7 +37,7 @@ SERVER_INSTRUCTIONS = """你是挂载了「轻小说多维文风与语义辅助 
 本 MCP 基于 3,777 部轻小说（Bangumi 五通道零循环偏差 665 精华 vs 3,112 去精）的四视角语言学分析构建，采用「文风原型 × 题材语汇」正交解耦架构：
 1. 写新章节前：先调用 `get_writing_blueprint` 获取目标题材 + 无监督文风原型的精准参数，必要时调用 `find_reference_excerpts` 调取精华范文校准语感，调用 `suggest_discourse_rhythm` 编排场景节拍。
 2. 描写卡词或感觉有网文套话味时：调用 `semantic_word_smith` 查 100 维精华词向量近邻，同时避开去精华陈词偏移。
-3. 写完初稿后：务必调用 `audit_draft`（若为第一章请传 `is_opening=True`）对草稿做同原型神作基线体检与病句定位，按返回的 `actionable_issues` 与 `cliche_diagnostics` 精修后再交付最终正文。
+3. 写完初稿后：务必调用 `audit_draft`（若为第一章请传 `is_opening=True`）执行「人类网文去味 + 现代 LLM AI 味专项雷达」双引擎体检；达到 85–92 分且无高危问题后只做局部精修，切勿为了硬冲 100 分把口语词强行改成生僻半文言词，也切勿把感叹号和省略号清零写成死水公文腔。
 4. 切勿拿单一流派标准一刀切；第一人称、动名比、拟声词等 9 项风格分叉严格听从目标文风原型或参考名作的指纹。"""
 
 
@@ -129,6 +129,12 @@ def create_server(data_root: str = DEFAULT_DATA_ROOT) -> MCPServer:
         return _to_json(engine.check_cliches_and_collocations(text=text, category=category))
 
     @mcp.tool()
+    def detect_ai_flavor(text: str) -> str:
+        """现代 LLM AI 味专项雷达（基于 665 部真实人类精华轻小说 P5/P95 分位数标定）：
+        专门捕捉 GPT/Claude/Gemini 等大模型常见的高伪装 AI 味（词汇复读坍塌、长文情绪标点死水化、一行一句瀑布流、同构工整比喻轰炸、美剧译制微表情与惊悚解说腔、抽象质感贴纸、冷淡推拒悬停模板、理性公文腔与话语维度真空），输出 0-100 风险分、人类精华基线对照与逐段例句。"""
+        return _to_json(engine.detect_ai_flavor(text=text))
+
+    @mcp.tool()
     def find_reference_excerpts(
         query: Optional[str] = None,
         category: Optional[str] = None,
@@ -141,7 +147,7 @@ def create_server(data_root: str = DEFAULT_DATA_ROOT) -> MCPServer:
     ) -> str:
         """从 3,777 部清洗轻小说正文中实时检索高质量参考范文片段（Few-Shot 文风语感校准），默认仅检索精华子集 (subset="elite")。
         参数：
-        - query: 书名、作者、标签或开篇关键词（如 "高争议高赞样本"、"[SAMPLE_AUTHOR_A]"、"校园"）。
+        - query: 书名、作者、标签或开篇关键词（如 "[SAMPLE_WORK_A]"、"[SAMPLE_AUTHOR_A]"、"校园"）。
         - category: 12 大题材赛道过滤。
         - archetype_id: 0-6 号无监督文风原型过滤。
         - subset: "elite"（默认 665 精华）、"all"（全库）或 "rest"（去精华，可用于反面教材对比）。
@@ -281,7 +287,7 @@ def create_server(data_root: str = DEFAULT_DATA_ROOT) -> MCPServer:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="轻小说写作辅助 MCP Server (lightnovel-mcp)")
-    parser.add_argument("--data-root", default=DEFAULT_DATA_ROOT, help="轻小说数据根目录（默认 D:\\download\\本地轻小说语料库）")
+    parser.add_argument("--data-root", default=DEFAULT_DATA_ROOT, help="轻小说数据根目录（默认 ./data 或环境变量 LIGHTNOVEL_DATA_ROOT）")
     parser.add_argument("--transport", default="stdio", choices=["stdio", "sse", "streamable-http"], help="MCP 传输协议")
     args = parser.parse_args()
 

@@ -22,14 +22,14 @@
    - **视角 4（语言实操层）**：跨 12 赛道 Stouffer Meta-Z 去题材混淆的 6 词性槽词库与 3 类句法强搭配、`5×5` 话语状态马尔可夫转移矩阵、开篇前 800 字 5 型钩子胜率，并生成 100% 离线单文件交互式裁决工作台（`semantic_workbench.html`）导出 `mcp_style_decision.json`。
 4. **阶段三 · 生产级轻小说写作辅助 MCP Server (`lightnovel-mcp`)**
    - 遵循 **方案 A（「文风原型 × 题材语汇」正交解耦矩阵）**，支持热加载 `mcp_style_decision.json`，兼容 `mcp` 2.x (`MCPServer`) 与 1.x (`FastMCP`)，零 `stdout` 污染。
-   - 暴露 **9 个 Tools + 2 个 Resources + 3 个 Prompts**，形成「立项蓝图 → 精华范文校准 → 写中双语料词向量换词 → 初稿零循环体检与逐段病句定位 → 精修迭代」完整写作闭环。
+   - 暴露 **10 个 Tools + 2 个 Resources + 3 个 Prompts**，形成「立项蓝图 → 精华范文校准 → 写中双语料词向量换词 → 初稿双引擎零循环体检（人类网文去味 + 现代 LLM AI 味专项雷达）→ 精修迭代」完整写作闭环。
 
 ```mermaid
 flowchart LR
     U["用户合法本地语料\n<DATA_ROOT>"] --> P1["阶段一: 分类与三套对照\nextract_features / classify_novels\nmatch_bangumi / split_by_bangumi"]
     P1 --> P2["阶段二: 四视角防循环语义分析\nsemantic_extract / semantic_analyze\nexport_semantic_workbench"]
     P2 --> DB["SQLite 语义库 + 100维词向量\n+ mcp_style_decision.json"]
-    DB --> MCP["阶段三: lightnovel-mcp\n9 Tools · 2 Resources · 3 Prompts"]
+    DB --> MCP["阶段三: lightnovel-mcp\n10 Tools · 2 Resources · 3 Prompts"]
     MCP --> AI["任意支持 MCP 的 AI 客户端\n写作定调 · 换词 · 体检 · 精修"]
 ```
 
@@ -128,6 +128,7 @@ python mcp_server/cli.py --data-root ./demo_data blueprint --ref Demo_Work_romco
 | Tool | `audit_draft` | 0–100 零循环草稿体检（长度校准信息熵、段落起伏、话语5态、风格漂移与病句定位） |
 | Tool | `semantic_word_smith` | 100 维双语料词向量换词器（同步输出精华独有近邻与去精陈词预警） |
 | Tool | `check_cliches_and_collocations` | 跨 12 赛道硬套话、超频水词、赛道陈旧搭配与标点刷屏逐段扫描 |
+| Tool | `detect_ai_flavor` | 现代 LLM AI 味专项雷达（基于人类精华 P5/P95 实证标定：捕捉词汇坍塌、标点死水、同构比喻、美剧微表情、冷淡悬停与理性公文腔） |
 | Tool | `find_reference_excerpts` | 按多维条件从本地语料库检索风格参考片段 |
 | Tool | `compare_style_fingerprint` | 两部作品或「草稿 vs 参考作」12 维语言学指纹对拍 |
 | Tool | `suggest_discourse_rhythm` | 6 类写作场景的话语 5 态（`D/A/I/S/E`）段落节拍编排 |

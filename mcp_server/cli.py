@@ -57,6 +57,9 @@ def main() -> None:
     p_cmp.add_argument("work_a")
     p_cmp.add_argument("work_b", nargs="?", default=None)
 
+    p_ai = sub.add_parser("aicheck", help="对指定 TXT 文件执行现代 LLM AI 味专项检测")
+    p_ai.add_argument("file", help="文本文件路径")
+
     args = parser.parse_args()
     eng = LightNovelEngine(data_root=args.data_root)
 
@@ -74,6 +77,9 @@ def main() -> None:
         _print_json(eng.find_reference_excerpts(args.query, args.category, args.archetype, args.subset, args.min_bgm, None, args.limit))
     elif args.cmd == "compare":
         _print_json(eng.compare_style_fingerprint(args.work_a, args.work_b))
+    elif args.cmd == "aicheck":
+        with open(args.file, encoding="utf-8") as f:
+            _print_json(eng.detect_ai_flavor(f.read()))
 
 
 if __name__ == "__main__":

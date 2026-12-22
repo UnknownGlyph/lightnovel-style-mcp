@@ -27,7 +27,23 @@ DEFAULT_DATA_ROOT = os.environ.get("LIGHTNOVEL_DATA_ROOT", "./data")
 # =====================================================================
 # 与 semantic_extract.py 完全同源的语言学解析正则
 # =====================================================================
-DIALOGUE_SPAN_RE = re.compile(r"「[^「」\n]{1,600}」|『[^『』\n]{1,600}』|“[^“”\n]{1,600}”")
+# 与 classify_novels.py / score_and_split.py 完全同源的 MATTR 实词过滤规则（彻底消除与全库基线 0.16 偏差！）
+MATTR_WORD_RE = re.compile(r"^[\u4e00-\u9fff]{2,8}$|^[A-Za-z][A-Za-z0-9]{1,10}$")
+MATTR_STOPWORDS = set(
+    "的 了 和 是 就 都 而 及 与 着 或 一个 没有 我们 你们 他们 她们 它们 自己 什么 这样 那样 "
+    "因为 所以 如果 虽然 但是 不过 还是 已经 只是 怎么 为什么 这里 那里 这个 那个 这些 那些 "
+    "可以 应该 必须 能够 不会 不能 不要 不是 非常 比较 稍微 果然 确实 大概 也许 可能 似乎 "
+    "好像 觉得 认为 知道 明白 看到 听到 说道 回答 问道 想到 看着 笑着 叹气 声音 表情 眼神 "
+    "时候 时间 地方 事情 东西 问题 关系 情况 样子 感觉 心情 意思 话语 突然 立刻 马上 渐渐 "
+    "慢慢 终于 再次 依然 一直 总是 经常 从来 几乎 完全 一边 一起 一样 一下 一点 "
+    "开始 结束 继续 出现 发生 变成 成为 出来 进去 起来 下去 过来 过去 回来 离开 站着 坐着 "
+    "第一 第二 第三 大家 所有 任何 彼此 双方 对方 面前 眼前 身边 周围 背后 里面 外面 上面 下面 "
+    "之前 之后 现在 刚才 今天 明天 昨天 晚上 早上 中午 夜晚 然后 接着 于是 而且 甚至 "
+    "即使 就算 无论 不管 只要 只有 既然 反而 却 也 又 再 很 更 最".split()
+)
+
+# 兼容日轻直角引号「」『』、中文弯引号“”及常见 ASCII 英文半角引号"..."
+DIALOGUE_SPAN_RE = re.compile(r'「[^「」\n]{1,600}」|『[^『』\n]{1,600}』|“[^“”\n]{1,600}”|"[^"\n]{1,600}"')
 DIALOGUE_START_RE = re.compile(r"^[「『“\"]")
 SENT_SPLIT_RE = re.compile(r"[。！？!?]+")
 CLAUSE_SEP_RE = re.compile(r"[，,、；;：:]")
@@ -859,7 +875,7 @@ class LightNovelEngine:
         hedging_per_k = len(HEDGING_RE.findall(narr_only)) / nk
         neg_contrast_per_k = len(NEG_CONTRAST_RE.findall(narr_only)) / nk
 
-        # 7. POS 词性轮廓与 MATTR
+        # 7. POS 词性轮廓与 MATTR（严格与 catalog.db / score_and_split.py 同源：2-8字非停用实词 + 450 滑动窗口！）
         pos_counts = collections.Counter()
         tot_toks = 0
         han_tokens: List[str] = []
@@ -870,10 +886,10 @@ class LightNovelEngine:
             bkt = _map_pos_bucket(flag)
             pos_counts[bkt] += 1
             tot_toks += 1
-            if re.search(r"[\u4e00-\u9fff]", w):
+            if w not in MATTR_STOPWORDS and MATTR_WORD_RE.match(w):
                 han_tokens.append(w)
 
-        mattr_500 = _compute_mattr(han_tokens, window=500)
+        mattr_500 = _compute_mattr(han_tokens, window=450)
         denom_t = max(tot_toks, 1)
         pos_r_map = {bk: pos_counts[bk] / denom_t for bk in ("n", "v", "a", "d", "r", "c", "u", "o", "e", "i_l", "t", "s_f")}
         v_n_ratio = pos_counts["v"] / max(pos_counts["n"], 1)
@@ -1130,6 +1146,271 @@ class LightNovelEngine:
         }
 
     # =====================================================================
+    # 工具 10：现代 LLM AI 味专项雷达（基于 665 部人类精华 P5/P95 实证标定）
+    # =====================================================================
+    def detect_ai_flavor(self, text: str, precomputed_feats: Optional[dict] = None) -> dict:
+        """检测现代大模型特有的深层结构 AI 味（覆盖 GPT 瀑布/公文腔、Claude 悬停/冷淡腔、Gemini 高文采工整译制腔）。
+        所有红线阈值均经 120–665 部真实人类精华轻小说 P5/P95 分位数标定，兼顾高检出率与极低误伤率。"""
+        clean = html.unescape(text or "").replace("\r\n", "\n").replace("\r", "\n")
+        paras = [p.strip() for p in clean.split("\n") if p.strip()]
+        full_no_nl = "".join(paras)
+        n_chars = len(full_no_nl)
+        if n_chars < 150:
+            return {"error": f"文本过短（仅 {n_chars} 字），至少需要 300 字以上方可检测 LLM 结构 AI 味。"}
+
+        feats = precomputed_feats if precomputed_feats is not None else self.extract_draft_features(clean)
+        k = max(n_chars / 1000.0, 0.2)
+        narr_only = DIALOGUE_SPAN_RE.sub(" ", clean)
+        nk = max(len(re.sub(r"\s+", "", narr_only)) / 1000.0, 0.2)
+
+        narr_paras = [p for p in paras if not DIALOGUE_START_RE.match(p)]
+        n_narr = max(len(narr_paras), 1)
+        one_sent_ratio = sum(1 for p in narr_paras if len(re.findall(r"[。！？!?]", p)) <= 1) / n_narr
+
+        def _find_samples(pat: str, target_paras: List[str], limit: int = 3) -> List[dict]:
+            rgx = re.compile(pat)
+            out = []
+            for pi, p in enumerate(target_paras, 1):
+                if rgx.search(p):
+                    out.append({"para": pi, "excerpt": p[:88]})
+                    if len(out) >= limit:
+                        break
+            return out
+
+        signals: List[dict] = []
+        risk = 0.0
+
+        # 1. 严重词汇复读坍塌（全量 665 部人类精华 P5 = 0.691；主流 AI 长文常跌至 0.55–0.62）
+        mattr = float(feats["mattr_500"])
+        if n_chars >= 1200 and mattr < 0.675:
+            pts = min(32.0, (0.685 - mattr) * 260.0)
+            risk += pts
+            signals.append({
+                "id": "vocab_collapse",
+                "family": "GPT/Claude 共性",
+                "title": f"严重词汇复读坍塌（MATTR={mattr:.3f}，跌破 95% 人类精华底线 0.691）",
+                "value": round(mattr, 4),
+                "human_elite_baseline": "P5=0.691 / P50=0.767",
+                "severity": "high" if mattr < 0.63 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "打破高频句首主语与固定动词复读，但切勿用生僻半文言词硬凑，宜通过具象动作与场景细节自然扩充词表。",
+                "samples": [],
+            })
+
+        # 2. 情绪标点死水化（665 部人类精华 P5(感叹+省略) = 1.04/千字；GPT/Claude 长文常接近 0.00）
+        excl_ellip_pk = float(feats["excl_per_k"]) + float(feats["ellipsis_per_k"])
+        if n_chars >= 1500 and excl_ellip_pk < 0.85:
+            pts = min(20.0, (0.95 - excl_ellip_pk) * 22.0)
+            risk += pts
+            signals.append({
+                "id": "flat_emotion_punct",
+                "family": "GPT/克制型 LLM 共性",
+                "title": f"情绪标点死水化（感叹+省略仅 {excl_ellip_pk:.2f}/千字，低于 95% 人类精华 1.04/千字）",
+                "value": round(excl_ellip_pk, 2),
+                "human_elite_baseline": "P5=1.04 / P50=6.25 (/千字)",
+                "severity": "high" if excl_ellip_pk < 0.35 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "整篇读感过于冷静机械、像会议纪要。在真实情绪波动、惊愕或欲言又止瞬间保留适量 `!` 或 `……` 恢复活人呼吸感。",
+                "samples": [],
+            })
+
+        # 3. 极端瀑布流单句切段（120 部人类精华 P95 = 88.8%；GPT 一行一句体常达 92%–100%）
+        if len(narr_paras) >= 20 and one_sent_ratio >= 0.89:
+            pts = min(22.0, (one_sent_ratio - 0.85) * 150.0)
+            risk += pts
+            signals.append({
+                "id": "waterfall_single_sentence",
+                "family": "GPT 瀑布流特征",
+                "title": f"极端一行一句瀑布流（{one_sent_ratio*100:.1f}% 的叙述段仅 1 句话，超过人类精华 P95=88.8%）",
+                "value": round(one_sent_ratio * 100, 1),
+                "human_elite_baseline": "P50=59.9% / P95=88.8%",
+                "severity": "high",
+                "risk_points": round(pts, 1),
+                "advice": "将因果相连的 2–4 句叙述合并成完整镜头段，不要每说一句话就机械换行。",
+                "samples": [{"para": i, "excerpt": p[:80]} for i, p in enumerate(narr_paras[:3], 1)],
+            })
+
+        # 4. 同构工整比喻轰炸（人类精华 P90=0.00 / P95=0.15；Gemini Neon 高达 1.07/千字）
+        pat_simile = r"(?:像|仿佛|犹如|宛如)(?:一[只块枚头团段道抹缕丝层片个]|某种)"
+        c_sim = len(re.findall(pat_simile, narr_only))
+        r_sim = c_sim / nk
+        if c_sim >= 2 and r_sim >= 0.45:
+            pts = min(20.0, (r_sim - 0.25) * 22.0)
+            risk += pts
+            signals.append({
+                "id": "template_simile_spam",
+                "family": "Gemini 高文采 AI 味",
+                "title": f"同构工整比喻过密（{r_sim:.2f}/千字叙述，人类精华 P95 仅 0.15）",
+                "value": round(r_sim, 2),
+                "human_elite_baseline": "P90=0.00 / P95=0.15 (/千字)",
+                "severity": "high" if r_sim >= 0.85 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "删去一半以上“像一只/一块/一枚……的……”修辞，直接白描物理形态、温度与动作，留白更有高级感。",
+                "samples": _find_samples(pat_simile, paras),
+            })
+
+        # 5. 译制美剧微表情 & AI 惊悚解说腔（人类精华 P95=0.14；Gemini Neon 高达 1.47/千字）
+        pat_drama = r"撇了撇嘴|皱了皱眉|耸了耸肩|轻笑了一声|僵在原地|令人头皮发麻|令人窒息|更诡异的是|静得可怕|死寂了|没有任何错认的可能|沉默了很久，久到|眼底闪过|空气(?:仿佛)?凝固"
+        c_dra = len(re.findall(pat_drama, clean))
+        r_dra = c_dra / k
+        if c_dra >= 2 and r_dra >= 0.35:
+            pts = min(22.0, (r_dra - 0.15) * 18.0)
+            risk += pts
+            signals.append({
+                "id": "dramatic_ai_tropes",
+                "family": "Gemini / 译制腔 AI 味",
+                "title": f"高频 AI 译制微表情与惊悚解说腔（{r_dra:.2f}/千字，人类精华 P95 仅 0.14）",
+                "value": round(r_dra, 2),
+                "human_elite_baseline": "P50=0.00 / P95=0.14 (/千字)",
+                "severity": "high" if r_dra >= 0.80 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "删掉“更诡异的是/令人头皮发麻/死寂了/撇了撇嘴/耸了耸肩”等旁白解说与套路表情，让事实本身产生惊悚感。",
+                "samples": _find_samples(pat_drama, paras),
+            })
+
+        # 6. 叙述段抽象质感贴纸（人类精华 P95=1.25；Gemini Neon 高达 3.21/千字）
+        pat_abs = r"某种|一种|一抹|一丝|一缕|一股"
+        c_abs = len(re.findall(pat_abs, narr_only))
+        r_abs = c_abs / nk
+        if c_abs >= 4 and r_abs >= 1.65:
+            pts = min(16.0, (r_abs - 1.25) * 8.5)
+            risk += pts
+            signals.append({
+                "id": "abstract_filler_stickers",
+                "family": "Gemini / 通用 LLM 味",
+                "title": f"抽象质感限定词过密（某种/一种/一丝/一抹/一股 达 {r_abs:.2f}/千字叙述，超人类精华 P95=1.25）",
+                "value": round(r_abs, 2),
+                "human_elite_baseline": "P50=0.45 / P95=1.25 (/千字)",
+                "severity": "high" if r_abs >= 2.5 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "直接说出具体的颜色、声音或情绪，删掉故作神秘的“某种……”“一丝……”“一股……”。",
+                "samples": _find_samples(pat_abs, paras),
+            })
+
+        # 7. 冷淡推拒与悬停模板（人类精华 P95=0.33；Claude 同人高达 3.02/千字）
+        pat_cold = r"没有(?:立刻)?(?:回答|开口|说话|回头|作答|否认|追问|出声|再说)|略作停顿|过了一会儿|好一会儿|好一段时间|手指.{0,4}收紧|停在半空"
+        c_cld = len(re.findall(pat_cold, narr_only))
+        r_cld = c_cld / nk
+        if c_cld >= 3 and r_cld >= 0.70:
+            pts = min(24.0, (r_cld - 0.35) * 11.0)
+            risk += pts
+            signals.append({
+                "id": "claude_cold_refusal_loops",
+                "family": "Claude 长文 AI 味",
+                "title": f"高频冷淡推拒与悬停微动作模板（{r_cld:.2f}/千字叙述，人类精华 P95 仅 0.33）",
+                "value": round(r_cld, 2),
+                "human_elite_baseline": "P50=0.00 / P95=0.33 (/千字)",
+                "severity": "high" if r_cld >= 1.4 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "避免反复写“没有回答/没有回头/略作停顿/过了一会儿/手指收紧”，改用人物具体动作推进下一拍。",
+                "samples": _find_samples(pat_cold, paras),
+            })
+
+        # 8. GPT 理性公文腔 & 机械短对话标签（人类精华 P95=0.38；GPT 终章高达 2.64/千字）
+        pat_gpt = r"从[^，。]{1,8}角度|意味着|无法量化|客观描述|自然扩散|出发点如何|不代表[^，。]{1,12}没有意义|某种程度上|我说道。|她说道。|他说道。|我问。|她问。|他问。|我回答。|她回答。"
+        c_gpt = len(re.findall(pat_gpt, clean))
+        r_gpt = c_gpt / k
+        if c_gpt >= 3 and r_gpt >= 0.65:
+            pts = min(22.0, (r_gpt - 0.35) * 11.0)
+            risk += pts
+            signals.append({
+                "id": "gpt_bureaucratic_tone",
+                "family": "GPT 公文与机械标签味",
+                "title": f"高频理性公文腔或机械短标签（{r_gpt:.2f}/千字，人类精华 P95 仅 0.38）",
+                "value": round(r_gpt, 2),
+                "human_elite_baseline": "P50=0.00 / P95=0.38 (/千字)",
+                "severity": "high" if r_gpt >= 1.2 else "medium",
+                "risk_points": round(pts, 1),
+                "advice": "把“我说道。/她问。”融入前后动作，把“从法律角度/无法量化/意味着”等报告腔改成活人日常口语。",
+                "samples": _find_samples(pat_gpt, paras),
+            })
+
+        # 9. 连续同头排比段 / 否定对称句高频（严格高红线，避免误伤西尾系正常修辞）
+        pat_neg = r"(?:不是[^。！？\n]{1,22}而是|并非[^。！？\n]{1,22}而是|并不是[^。！？\n]{1,24}[。，]|没有[^。！？\n]{1,12}，也没有|既不[^。！？\n]{1,12}也不)"
+        c_neg = len(re.findall(pat_neg, clean))
+        r_neg = c_neg / k
+        c_ana = sum(
+            1 for i in range(len(paras) - 1)
+            if len(paras[i]) >= 5 and len(paras[i + 1]) >= 5
+            and paras[i][:2] == paras[i + 1][:2]
+            and not DIALOGUE_START_RE.match(paras[i])
+        )
+        r_ana = c_ana / k
+        if (c_neg >= 4 and r_neg >= 1.15) or (c_ana >= 4 and r_ana >= 1.15):
+            pts = min(14.0, max(r_neg - 0.90, r_ana - 0.90) * 16.0)
+            risk += pts
+            signals.append({
+                "id": "symmetric_negation_or_anaphora",
+                "family": "通用 LLM 修辞惯性",
+                "title": f"高频否定对称句({r_neg:.2f}/千)或同头排比段({r_ana:.2f}/千)偏多",
+                "value": round(max(r_neg, r_ana), 2),
+                "human_elite_baseline": "否定对称 P95=0.76 / 同头排比 P95=0.78",
+                "severity": "medium",
+                "risk_points": round(pts, 1),
+                "advice": "删去机械对称的“不是A而是B”与连续同开头排比段，直接陈述肯定事实。",
+                "samples": _find_samples(pat_neg, paras),
+            })
+
+        # 10. 话语维度严重真空 + 理性节拍器感（长文 ≥2000 字且 S/I 极端归零，或节拍器句长 CV<0.60 配零感叹号）
+        st_i_p = float(feats["state_I"]) * 100.0
+        st_s_p = float(feats["state_S"]) * 100.0
+        if n_chars >= 2000 and (st_i_p < 0.25 or st_s_p < 0.45):
+            # 若同时伴随情绪标点过冷、高 AI 模板或句长偏平，则属于典型 AI 外部报幕/会议纪要；孤立出现则降权以防误伤纯辩论名作
+            co_hits = (1 if excl_ellip_pk < 0.85 else 0) + (1 if float(feats["sent_cv"]) < 0.60 else 0) + (1 if risk >= 20.0 else 0)
+            if co_hits >= 1:
+                pts = 11.0 if co_hits >= 2 else 7.5
+                risk += pts
+                miss = "心理内省归零(I<0.25%)" if st_i_p < 0.25 else "环境感官几乎归零(S<0.45%，白屋子圆桌会议感)"
+                signals.append({
+                    "id": "discourse_vacuum",
+                    "family": "AI 外部报幕 / 会议纪要感",
+                    "title": f"话语维度严重真空：{miss}（I={st_i_p:.1f}%, S={st_s_p:.1f}%）",
+                    "value": round(min(st_i_p, st_s_p), 2),
+                    "human_elite_baseline": "人类精华 P5: I≥0.77%, S≥0.39%",
+                    "severity": "high" if co_hits >= 2 else "medium",
+                    "risk_points": round(pts, 1),
+                    "advice": "补入真实人物心理折射或光线/声音/温度细节，避免全篇只剩外部信息推演。",
+                    "samples": [],
+                })
+
+        # 11. 理性会议纪要复合腔（GPT 加约束版 S3/S4 核心指纹：句长偏平 CV<0.60 + 感叹省略死水<0.5 + 景物感官极薄 S<0.6%）
+        if n_chars >= 2000 and float(feats["sent_cv"]) < 0.60 and excl_ellip_pk < 0.50 and st_s_p < 0.80:
+            pts = 14.0
+            risk += pts
+            signals.append({
+                "id": "gpt_sterile_meeting_minutes",
+                "family": "GPT 加约束理性会议纪要味",
+                "title": f"复合死水公文/会议纪要腔（CV={feats['sent_cv']:.2f} 偏平 + 感叹省略={excl_ellip_pk:.2f} 死水 + 景物仅 {st_s_p:.1f}%）",
+                "value": round(float(feats["sent_cv"]), 3),
+                "human_elite_baseline": "人类精华 P50: CV=0.67 / 感叹省略=6.25 / 景物=2.4%",
+                "severity": "high",
+                "risk_points": pts,
+                "advice": "打破全篇理性分析+平直陈述的圆桌会议感：制造长短句骤切，允许人物说非理性气话，穿插环境感官与情绪波动。",
+                "samples": [],
+            })
+
+        risk_score = round(min(100.0, risk), 1)
+        risk_level = (
+            "极高_典型重度AI腔" if risk_score >= 55 else
+            "高_明显LLM写作味" if risk_score >= 34 else
+            "中_轻度AI痕迹" if risk_score >= 16 else
+            "低_自然人类语感"
+        )
+        signals.sort(key=lambda x: x["risk_points"], reverse=True)
+        return {
+            "chars": n_chars,
+            "ai_flavor_risk_score": risk_score,
+            "risk_level": risk_level,
+            "triggered_count": len(signals),
+            "matched_signals": signals,
+            "summary": (
+                "未检出显著现代 LLM 模板化 AI 味，文本自然度良好。"
+                if not signals
+                else f"检出 {len(signals)} 项现代 LLM 典型 AI 味特征（风险分 {risk_score}/100，等级：{risk_level}），优先修复 Top 项即可大幅去味。"
+            ),
+        }
+
+    # =====================================================================
     # 工具 3：全维度零循环草稿实时体检与病句定位（核心主力工具）
     # =====================================================================
     def audit_draft(
@@ -1167,8 +1448,9 @@ class LightNovelEngine:
         arch = self.archetypes[target_aid]
         eb = self.arch_elite_bands[target_aid]
         cliche_res = self.check_cliches_and_collocations(text, category=cid)
+        ai_res = self.detect_ai_flavor(text, precomputed_feats=feats)
 
-        # ---- 分项评分（0-100，严格围绕【普适铁律 + 当前原型精华区间】，杜绝一刀切！） ----
+        # ---- 分项评分（0-100，严格围绕【普适铁律 + 当前原型精华区间 + 双引擎反AI味】，杜绝一刀切！） ----
         issues: List[dict] = []
         strengths: List[str] = []
 
@@ -1188,12 +1470,21 @@ class LightNovelEngine:
 
         mattr_low = eb["mattr_500"][0] - 0.015
         if feats["mattr_500"] < mattr_low:
-            s_info -= min(10.0, (mattr_low - feats["mattr_500"]) * 180)
+            # 严重复读坍塌（跌破全库 665 部人类精华 P5=0.691 达 0.02+）突破原 10 分封顶，防复读机混入 S 级
+            gap = mattr_low - feats["mattr_500"]
+            if n_chars >= 1200 and feats["mattr_500"] < 0.67:
+                s_info -= min(18.0, 9.0 + (0.67 - feats["mattr_500"]) * 95.0)
+                sev_m = "high"
+                det_m = "跌破 95% 人类精华底线(0.691)，呈现典型大模型高频词与句式复读。"
+            else:
+                s_info -= min(9.5, gap * 165.0)
+                sev_m = "medium"
+                det_m = "同一动词/形容词或句首主语在短距离内重复频次偏高。"
             issues.append({
-                "severity": "medium", "dimension": "信息与词汇",
+                "severity": sev_m, "dimension": "信息与词汇",
                 "title": f"局部词汇丰富度 MATTR 偏低（当前 {feats['mattr_500']:.3f}，本原型精华下限 {eb['mattr_500'][0]:.3f}）",
-                "detail": "同一动词/形容词或句首主语在短距离内重复频次偏高。",
-                "action": "调用 semantic_word_smith 对高频重复概念词做精华语义近邻换词。",
+                "detail": det_m,
+                "action": "通过具体动作与场景细节扩充用词，避免用生僻半文言词硬凑。",
             })
         elif feats["mattr_500"] >= eb["mattr_500"][1]:
             strengths.append(f"词汇丰富度达到本原型精华中位以上（MATTR={feats['mattr_500']:.3f}）")
@@ -1218,34 +1509,36 @@ class LightNovelEngine:
                 "detail": "过多等长碎段易造成流水账阅读疲劳。",
                 "action": "拉开段落长度方差：短句加速 + 中长段定格交替。",
             })
-        if feats["sent_cv"] < eb["sent_cv"][0] - 0.06:
-            s_rhythm -= 4.5
+        if feats["sent_cv"] < eb["sent_cv"][0] - 0.05:
+            s_rhythm -= 5.5 if feats["sent_cv"] < 0.59 else 4.5
             issues.append({
-                "severity": "medium", "dimension": "节奏与段落",
+                "severity": "high" if feats["sent_cv"] < 0.57 else "medium", "dimension": "节奏与段落",
                 "title": f"句长起伏偏平（CV={feats['sent_cv']:.2f}，本原型精华目标 ≥{eb['sent_cv'][0]:.2f}）",
-                "detail": "相邻句子长度过于均匀，缺少长短骤切的呼吸张力。",
+                "detail": "相邻句子长度过于均匀（节拍器感），缺少长短骤切的呼吸张力。",
                 "action": "在长铺垫句(≥32字)后刻意衔接一句 ≤10 字短句收束。",
             })
         elif feats["sent_cv"] >= eb["sent_cv"][1]:
             strengths.append(f"句长起伏节奏出色（CV={feats['sent_cv']:.2f}）")
 
-        # 心理内省 I & 景物氛围 S 检查（跨赛道铁律 + 同原型神作纠偏）
+        # 心理内省 I & 景物氛围 S 检查（跨赛道铁律 + 同原型神作纠偏 + 长文归零重罚）
         st_i = feats["state_I"] * 100.0
         st_s = feats["state_S"] * 100.0
         if st_i < max(1.2, eb["state_I"][0] * 0.6):
-            s_rhythm -= 4.5
+            zero_i = n_chars >= 2000 and st_i < 0.35
+            s_rhythm -= 7.0 if zero_i else 4.5
             issues.append({
-                "severity": "medium", "dimension": "话语功能",
-                "title": f"心理内省段偏少（当前 {st_i:.1f}%，本原型精华中位 {eb['state_I'][1]:.1f}%）",
-                "detail": "跨 11/12 赛道核心分水岭：缺少动作/对话后的内心折射会显得人物纸片化。",
+                "severity": "high" if zero_i else "medium", "dimension": "话语功能",
+                "title": f"心理内省段{'严重缺失' if zero_i else '偏少'}（当前 {st_i:.1f}%，本原型精华中位 {eb['state_I'][1]:.1f}%）",
+                "detail": "跨 11/12 赛道核心分水岭：缺少动作/对话后的内心折射会显得人物纸片化或沦为外部镜头报幕。",
                 "action": "在关键动作后补写 1-2 段视角人物的真实思辨、犹豫或反讽体悟（增强 A→I 与 I→I）。",
             })
         if st_s < max(0.8, eb["state_S"][0] * 0.5) and n_chars >= 600:
-            s_rhythm -= 4.0
+            zero_s = n_chars >= 2000 and st_s < 0.45
+            s_rhythm -= 6.5 if zero_s else 4.0
             extra = "（注：在 #2 高能喜剧流内部，景物氛围停顿正是神作与水文第 1 大分水岭 d=+0.47！）" if target_aid == 2 else ""
             issues.append({
-                "severity": "medium", "dimension": "话语功能",
-                "title": f"缺少景物/环境氛围切镜（当前 {st_s:.1f}%，本原型精华中位 {eb['state_S'][1]:.1f}%）",
+                "severity": "high" if zero_s else "medium", "dimension": "话语功能",
+                "title": f"景物/环境氛围切镜{'严重真空' if zero_s else '偏少'}（当前 {st_s:.1f}%，本原型精华中位 {eb['state_S'][1]:.1f}%）",
                 "detail": f"缺少环境光线、声响、温度锚点容易沦为“白屋子里的悬浮对话”{extra}",
                 "action": "在场景转折或对白停顿处穿插 1-2 句具体感官环境描写，并顺势触发人物心境（S→I）。",
             })
@@ -1337,21 +1630,45 @@ class LightNovelEngine:
                 "action": "每 3-5 轮对白穿插一次段内微动作、视线移动或环境声响。",
             })
 
-        # 4) 去套话洁净度 (25分)
+        # 倒 U 型标点情绪温度检测：既防上限刷屏，也防长文死水公文腔（665 精华 P5=1.04）
+        excl_ellip_sum = feats["excl_per_k"] + feats["ellipsis_per_k"]
+        if n_chars >= 1500 and excl_ellip_sum < 0.85:
+            s_punct -= 5.5 if excl_ellip_sum < 0.35 else 3.0
+            issues.append({
+                "severity": "high" if excl_ellip_sum < 0.35 else "medium", "dimension": "对话与标点",
+                "title": f"情绪标点过冷/死水化（感叹+省略仅 {excl_ellip_sum:.2f}/千字，低于 95% 人类精华 1.04）",
+                "detail": "现代大模型常见矫枉过正：整篇几乎全用句号，读感偏冷像公文或会议纪要。",
+                "action": "切勿把感叹号和省略号清零；在真实情绪波动、语塞或意外瞬间自然保留少量 `!` 或 `……`。",
+            })
+
+        # 4) 双引擎洁净度 (25分 = 人类网文套话去味 + 现代 LLM AI 味专项扣分)
         hard_cnt = sum(h["count"] for h in cliche_res["hard_cliches"])
         water_cnt = len(cliche_res["overused_water_words"])
         gcol_cnt = len(cliche_res["genre_cliche_collocations"])
-        s_clean = max(0.0, 25.0 - hard_cnt * 3.5 - water_cnt * 2.2 - gcol_cnt * 2.5)
-        if hard_cnt == 0 and water_cnt == 0 and gcol_cnt == 0:
-            strengths.append("去廉价套话洁净度极佳（零硬套话与水词堆积）")
+        ai_risk = float(ai_res.get("ai_flavor_risk_score", 0.0))
+        # 仅在明显超标（risk >= 16）时联动扣分，防止轻微特征误伤人类名作
+        ai_penalty = min(18.0, max(0.0, (ai_risk - 14.0) * 0.34))
+        s_clean = max(0.0, 25.0 - hard_cnt * 3.5 - water_cnt * 2.2 - gcol_cnt * 2.5 - ai_penalty)
+        if hard_cnt == 0 and water_cnt == 0 and gcol_cnt == 0 and ai_risk < 16.0:
+            strengths.append("双引擎洁净度极佳（零廉价网文套话，且现代 LLM AI 味极低）")
         else:
-            issues.append({
-                "severity": "high" if hard_cnt >= 2 or water_cnt >= 3 else "medium",
-                "dimension": "去套话洁净度",
-                "title": f"命中 {hard_cnt} 处硬套话、{water_cnt} 项高频水词超标、{gcol_cnt} 处赛道陈旧搭配",
-                "detail": "详见 cliche_diagnostics 精确段落与词向量替代建议。",
-                "action": "逐处替换列出的套话原句，消灭廉价网文翻译腔。",
-            })
+            if hard_cnt > 0 or water_cnt > 0 or gcol_cnt > 0:
+                issues.append({
+                    "severity": "high" if hard_cnt >= 2 or water_cnt >= 3 else "medium",
+                    "dimension": "去套话洁净度",
+                    "title": f"命中 {hard_cnt} 处网文硬套话、{water_cnt} 项高频水词超标、{gcol_cnt} 处赛道陈旧搭配",
+                    "detail": "详见 cliche_diagnostics 精确段落与词向量替代建议。",
+                    "action": "逐处替换列出的套话原句，消灭廉价网文翻译腔。",
+                })
+            if ai_risk >= 16.0:
+                top_ai = "；".join(x["title"] for x in ai_res.get("matched_signals", [])[:3])
+                issues.append({
+                    "severity": "high" if ai_risk >= 34.0 else "medium",
+                    "dimension": "反LLM AI味雷达",
+                    "title": f"检出现代 LLM 写作味（风险分 {ai_risk:.1f}/100，等级：{ai_res.get('risk_level')}）",
+                    "detail": top_ai,
+                    "action": "按 ai_flavor_diagnostics 中定位的句式逐项改写，消除模板比喻、冷淡悬停、公文腔或死水节奏。",
+                })
 
         s_info = round(max(0.0, s_info), 1)
         s_rhythm = round(max(0.0, s_rhythm), 1)
@@ -1359,12 +1676,17 @@ class LightNovelEngine:
         s_clean = round(max(0.0, s_clean), 1)
         total_score = round(s_info + s_rhythm + s_punct + s_clean, 1)
 
-        grade = (
-            "S_准精华级" if total_score >= 86 else
-            "A_优良轻小说" if total_score >= 76 else
-            "B_及格需精修" if total_score >= 64 else
-            "C_明显网文水感/需重写"
-        )
+        if ai_risk >= 55.0:
+            grade = "C_明显AI腔或水感/需重写" if total_score < 68 else "B_含重度LLM AI味/需去味精修"
+        elif ai_risk >= 34.0:
+            grade = "C_明显AI腔或水感/需重写" if total_score < 64 else "B_含明显LLM AI味/需去味精修"
+        else:
+            grade = (
+                "S_准精华级" if total_score >= 86 else
+                "A_优良轻小说" if total_score >= 76 else
+                "B_及格需精修" if total_score >= 64 else
+                "C_明显网文水感/需重写"
+            )
 
         # 开篇前 800 字专项评估
         opening_eval = None
@@ -1435,6 +1757,7 @@ class LightNovelEngine:
             "actionable_issues": sorted(issues, key=lambda x: 0 if x["severity"] == "high" else 1),
             "opening_evaluation": opening_eval,
             "cliche_diagnostics": cliche_res,
+            "ai_flavor_diagnostics": ai_res,
             "metrics": public_metrics,
         }
 

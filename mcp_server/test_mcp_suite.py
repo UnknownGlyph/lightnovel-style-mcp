@@ -98,11 +98,11 @@ async def run_mcp_protocol_e2e(data_root: str, sample_work_a: str, sample_work_b
             expected_tools = sorted([
                 "list_styles_and_genres", "get_writing_blueprint", "audit_draft",
                 "semantic_word_smith", "check_cliches_and_collocations",
-                "find_reference_excerpts", "compare_style_fingerprint",
+                "detect_ai_flavor", "find_reference_excerpts", "compare_style_fingerprint",
                 "suggest_discourse_rhythm", "query_pos_lexicon",
             ])
             assert tool_names == expected_tools, f"工具列表不匹配: {tool_names}"
-            print(f"[PASS] 9 个 MCP Tools 注册完整")
+            print(f"[PASS] 10 个 MCP Tools 注册完整")
 
             # 2. 验证 2 个 Resources
             res_list = await session.list_resources()
@@ -176,6 +176,10 @@ async def run_mcp_protocol_e2e(data_root: str, sample_work_a: str, sample_work_b
             })))
             assert len(r9["elite"]) >= 5 and len(r9["rest"]) >= 5
             print("[PASS] Tool 9 query_pos_lexicon")
+
+            r10 = json.loads(_extract_text(await session.call_tool("detect_ai_flavor", {"text": GOOD_DRAFT})))
+            assert "ai_flavor_risk_score" in r10 and r10["ai_flavor_risk_score"] < 34.0
+            print(f"[PASS] Tool 10 detect_ai_flavor (risk={r10['ai_flavor_risk_score']})")
 
 
 def main() -> None:
