@@ -1,0 +1,10 @@
+{
+  "_comment": "复制为项目根目录 rules_anchors.local.json 后启用（已被 .gitignore 屏蔽），用于补充本地语料的书名先验与锚点",
+  "exact_anchors": {
+    "[SAMPLE_WORK_A]": ["romcom", ["校园", "青春"]],
+    "[SAMPLE_WORK_B]": ["isekai", ["异世界转生"]]
+  },
+  "extra_title_rules": [
+    ["^(?:\\[IP_PREFIX_A\\]|\\[IP_PREFIX_B\\])", "scifi_mecha", 10.5]
+  ]
+}

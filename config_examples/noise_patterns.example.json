@@ -1,0 +1,7 @@
+{
+  "_comment": "复制为项目根目录 noise_patterns.local.json 后启用（已被 .gitignore 屏蔽），用于自定义清洗本地语料的页眉/来源声明噪点",
+  "patterns": [
+    "^\\s*\\[SOURCE_HEADER_PATTERN\\].*$",
+    "\\[COMMUNITY_TAG\\]"
+  ]
+}

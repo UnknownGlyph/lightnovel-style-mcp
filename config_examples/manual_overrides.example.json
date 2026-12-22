@@ -1,0 +1,15 @@
+{
+  "_comment": "复制为项目根目录 manual_overrides.json 后启用，用于人工核准主分类与额外副标签（以下为代称示范）",
+  "[SAMPLE_WORK_A]": {
+    "category": "romcom",
+    "extra_tags": ["校园", "群像剧"]
+  },
+  "[SAMPLE_WORK_B]": {
+    "category": "isekai",
+    "extra_tags": ["异世界转生"]
+  },
+  "[SAMPLE_WORK_C]": {
+    "category": "fantasy",
+    "extra_tags": ["公路旅行"]
+  }
+}

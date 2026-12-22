@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "selected_scheme_id": "scheme_A_decoupled_matrix",
+  "selected_scheme_title": "方案 A：「文风原型 × 题材语汇」正交解耦矩阵",
+  "settings": {
+    "rule_mode": "universal_plus_archetype",
+    "fork_policy": "by_archetype",
+    "lexicon_scope": "within_genre_meta_plus_category",
+    "blacklist_strictness": "balanced",
+    "embedding_source": "elite_with_contrast",
+    "opening_guidance": "soft_recommend",
+    "mcp_runtime": "python_mcp_v2"
+  },
+  "enabled_archetypes": [
+    {"id": 5, "name": "纯叙述独白/文学散文流"},
+    {"id": 3, "name": "长句精密叙事/史诗设定流"},
+    {"id": 1, "name": "第一人称心理内省/文学轻小说流"},
+    {"id": 6, "name": "高密实词均衡/群像叙事流"},
+    {"id": 0, "name": "高密辩论/寓言连环对白流"},
+    {"id": 2, "name": "高能吐槽/喜剧演艺张力流"},
+    {"id": 4, "name": "极速短句白描/轻快推进流"}
+  ],
+  "custom_whitelist": [
+    "或是", "或许", "并非", "终究", "毫不", "即使",
+    "事到如今", "事实上", "擦身而过", "别无他法"
+  ],
+  "custom_blacklist": [
+    "急忙", "再次", "不禁", "此时", "果然", "不仅", "顿时", "快点",
+    "难道说", "太好了", "没想到", "非常+抱歉", "失去+意识", "眯起+眼睛"
+  ],
+  "user_notes": "将本文件复制到 <DATA_ROOT>/semantic/mcp_style_decision.json 即可热生效；也可通过 semantic_workbench.html 交互式生成覆盖。"
+}

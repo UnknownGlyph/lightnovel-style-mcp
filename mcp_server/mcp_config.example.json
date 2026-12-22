@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "lightnovel-mcp": {
+      "command": "<PYTHON_EXECUTABLE>",
+      "args": [
+        "<REPO_ROOT>/mcp_server/ln_mcp_server.py",
+        "--data-root",
+        "<DATA_ROOT>"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "LIGHTNOVEL_DATA_ROOT": "<DATA_ROOT>"
+      }
+    }
+  }
+}

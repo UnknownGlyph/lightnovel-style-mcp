@@ -1,0 +1,42 @@
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# 本地语料数据与大型产物（严禁提交任何版权文本或数据库）
+data/
+demo_data/
+classified/
+subsets/
+metadata/
+review/
+semantic/
+*.zip
+*.rar
+*.7z
+*.txt
+!requirements.txt
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.pkl
+*.npz
+*.csv
+*.jsonl
+*.html
+
+# 本地个人覆写与敏感配置（仅在仓库保留 *.example.json 模板）
+*.local.json
+manual_overrides.json
+elite_overrides.json
+elite_canon.py
+mcp_style_decision.json
+mcp_config.json
+.env
+.env.*
