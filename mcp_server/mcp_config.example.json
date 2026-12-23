@@ -5,11 +5,11 @@
       "args": [
         "<REPO_ROOT>/mcp_server/ln_mcp_server.py",
         "--data-root",
-        "<DATA_ROOT>"
+        "<REPO_ROOT>/pretrained_data"
       ],
       "env": {
         "PYTHONIOENCODING": "utf-8",
-        "LIGHTNOVEL_DATA_ROOT": "<DATA_ROOT>"
+        "LIGHTNOVEL_DATA_ROOT": "<REPO_ROOT>/pretrained_data"
       }
     }
   }

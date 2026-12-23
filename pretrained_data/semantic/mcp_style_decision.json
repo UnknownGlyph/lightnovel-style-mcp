@@ -1,0 +1,274 @@
+{
+  "schema_version": "1.0",
+  "decided_at": "2026-12-23T00:09:47.646406+08:00",
+  "decided_by": "auto_optimal_scheme_A",
+  "selected_scheme_id": "scheme_A_decoupled_matrix",
+  "selected_scheme_title": "方案 A：「文风原型 × 题材语汇」正交解耦矩阵",
+  "settings": {
+    "rule_mode": "universal_plus_archetype",
+    "fork_policy": "by_archetype",
+    "lexicon_scope": "within_genre_meta_plus_category",
+    "blacklist_strictness": "balanced",
+    "embedding_source": "elite_with_contrast",
+    "opening_guidance": "soft_recommend",
+    "mcp_runtime": "python_mcp_v2"
+  },
+  "enabled_archetypes": [
+    {
+      "id": 5,
+      "name": "纯叙述独白/文学散文流",
+      "avg_bgm": 7.203
+    },
+    {
+      "id": 3,
+      "name": "长句精密叙事/史诗设定流",
+      "avg_bgm": 7.038
+    },
+    {
+      "id": 1,
+      "name": "第一人称心理内省/文学轻小说流",
+      "avg_bgm": 7.01
+    },
+    {
+      "id": 6,
+      "name": "高密实词均衡/群像叙事流",
+      "avg_bgm": 6.93
+    },
+    {
+      "id": 0,
+      "name": "高密辩论/寓言连环对白流",
+      "avg_bgm": 6.748
+    },
+    {
+      "id": 2,
+      "name": "高能吐槽/喜剧演艺张力流",
+      "avg_bgm": 6.605
+    },
+    {
+      "id": 4,
+      "name": "极速短句白描/轻快推进流",
+      "avg_bgm": 6.444
+    }
+  ],
+  "selected_metrics_count": 18,
+  "selected_metrics": [
+    {
+      "key": "zlib_ratio",
+      "label": "等长6000字zlib物理信息熵",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 49.287,
+      "rest_baseline": 48.784,
+      "meta_d": 0.199
+    },
+    {
+      "key": "mattr_500",
+      "label": "MATTR 500词词汇丰富度",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 0.763,
+      "rest_baseline": 0.75,
+      "meta_d": 0.263
+    },
+    {
+      "key": "pos_e",
+      "label": "叹词占比 (e)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 0.498,
+      "rest_baseline": 0.57,
+      "meta_d": -0.141
+    },
+    {
+      "key": "pos_sf",
+      "label": "处所方位词占比 (s/f)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 2.796,
+      "rest_baseline": 2.67,
+      "meta_d": 0.13
+    },
+    {
+      "key": "lag1_autocorr",
+      "label": "相邻句长一阶自相关 Lag1",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 0.131,
+      "rest_baseline": 0.119,
+      "meta_d": 0.137
+    },
+    {
+      "key": "para_short_share",
+      "label": "短段(16-35字)占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 35.104,
+      "rest_baseline": 38.952,
+      "meta_d": -0.327
+    },
+    {
+      "key": "para_long_share",
+      "label": "长段(81-160字)占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 8.969,
+      "rest_baseline": 6.337,
+      "meta_d": 0.349
+    },
+    {
+      "key": "dialogue_ratio",
+      "label": "对话字符总占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 26.229,
+      "rest_baseline": 30.249,
+      "meta_d": -0.344
+    },
+    {
+      "key": "dlg_action_ratio",
+      "label": "无标签动作带对话占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 55.994,
+      "rest_baseline": 59.971,
+      "meta_d": -0.198
+    },
+    {
+      "key": "excl_per_k",
+      "label": "感叹号密度(/千字)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 3.188,
+      "rest_baseline": 4.463,
+      "meta_d": -0.311
+    },
+    {
+      "key": "quest_per_k",
+      "label": "问号密度(/千字)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 5.544,
+      "rest_baseline": 6.017,
+      "meta_d": -0.188
+    },
+    {
+      "key": "ellipsis_per_k",
+      "label": "省略号密度(/千字)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 4.371,
+      "rest_baseline": 5.594,
+      "meta_d": -0.23
+    },
+    {
+      "key": "punct_spam_per_k",
+      "label": "连续情绪标点刷屏(/千字)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 0.359,
+      "rest_baseline": 0.624,
+      "meta_d": -0.223
+    },
+    {
+      "key": "state_D",
+      "label": "话语态 D: 对话段占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 33.614,
+      "rest_baseline": 36.045,
+      "meta_d": -0.216
+    },
+    {
+      "key": "state_I",
+      "label": "话语态 I: 心理内省段占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 4.801,
+      "rest_baseline": 3.527,
+      "meta_d": 0.402
+    },
+    {
+      "key": "state_S",
+      "label": "话语态 S: 景物氛围段占比",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 2.805,
+      "rest_baseline": 2.355,
+      "meta_d": 0.229
+    },
+    {
+      "key": "p_A_to_I",
+      "label": "转移 P(动作→心理内省)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "higher",
+      "elite_target": 5.093,
+      "rest_baseline": 3.812,
+      "meta_d": 0.367
+    },
+    {
+      "key": "p_I_to_D",
+      "label": "转移 P(心理→切入对话)",
+      "verdict": "UNIVERSAL_铁律",
+      "direction": "lower",
+      "elite_target": 26.681,
+      "rest_baseline": 31.264,
+      "meta_d": -0.252
+    }
+  ],
+  "custom_whitelist": [
+    "或是",
+    "或许",
+    "并非",
+    "终究",
+    "毫不",
+    "即使",
+    "事到如今",
+    "事实上",
+    "擦身而过",
+    "别无他法",
+    "不得不+承认",
+    "不予+理会",
+    "最低+限度",
+    "思考+方式",
+    "存在+价值"
+  ],
+  "custom_blacklist": [
+    "急忙",
+    "再次",
+    "不禁",
+    "此时",
+    "果然",
+    "不仅",
+    "顿时",
+    "快点",
+    "而且",
+    "难道说",
+    "太好了",
+    "没想到",
+    "对不起",
+    "没关系",
+    "突如其来",
+    "真不愧是",
+    "非常+抱歉",
+    "身穿+白色",
+    "完成+任务",
+    "集中+精神",
+    "完全+感受",
+    "眯起+眼睛",
+    "丰满+胸部",
+    "充满+魅力",
+    "一般+常识",
+    "轻轻+摇头",
+    "似乎+变得",
+    "不断+增加",
+    "巨大",
+    "丰满",
+    "凛然",
+    "厉害",
+    "不愧",
+    "呵呵",
+    "没事",
+    "浮现"
+  ],
+  "user_notes": "采用最抗循环的方案 A：18 项跨赛道普适铁律作硬底线，9 项风格分叉按 7 大无监督文风原型动态切换并叠加同原型神作纠偏；词库采用跨 12 赛道控制题材纯文笔基线 + 本赛道专属词库；黑名单区分硬套话与高频副词阈值，避免误伤。"
+}

@@ -5,7 +5,7 @@
 设计原则：
 1. 100% 遵循方案 A（「文风原型 × 题材语汇」正交解耦矩阵）与防循环交叉验证结论；
 2. 所有语言学指标提取算法与 semantic_extract.py 完全同源，确保草稿评估与 3,777 部语料处于同一坐标系；
-3. 自动热加载 ./data\semantic\mcp_style_decision.json（用户随时可在裁决工作台修改并覆盖）；
+3. 自动热加载 `<DATA_ROOT>/semantic/mcp_style_decision.json`（默认优先挂载内置 `pretrained_data/`，也可由 `LIGHTNOVEL_DATA_ROOT` 或 `--data-root` 覆盖）；
 4. 全程零 stdout 打印（避免污染 MCP stdio JSON-RPC 通道），SQLite 只读安全访问，毫秒级响应。
 """
 
@@ -22,7 +22,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-DEFAULT_DATA_ROOT = os.environ.get("LIGHTNOVEL_DATA_ROOT", "./data")
+def _resolve_default_data_root() -> str:
+    env_val = os.environ.get("LIGHTNOVEL_DATA_ROOT")
+    if env_val:
+        return env_val
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pretrained = os.path.join(repo_root, "pretrained_data")
+    if os.path.exists(os.path.join(pretrained, "metadata", "catalog.db")):
+        return pretrained
+    return "./data"
+
+
+DEFAULT_DATA_ROOT = _resolve_default_data_root()
 
 # =====================================================================
 # 与 semantic_extract.py 完全同源的语言学解析正则
@@ -645,11 +656,15 @@ class LightNovelEngine:
         elif ref is not None:
             aid = int(ref["archetype_id"])
         else:
-            # 按该赛道默认第一人称/对话倾向选最契合的高口碑原型
+            # 按该赛道默认第一人称/对话倾向选最契合的高口碑原型（覆盖完整 12 大真实 category_id）
             cat_default_arch = {
-                "romcom": 1, "slice_of_life": 1, "mystery": 0, "fantasy": 6,
-                "isekai": 4, "scifi": 3, "urban_ability": 1, "yokai": 1,
-                "light_fable": 0, "history_mil": 3, "vrmmo": 3, "harem_yuri": 6,
+                "romcom": 1, "youth_slice": 1, "slice_of_life": 1,
+                "mystery_thriller": 0, "mystery": 0,
+                "fantasy": 6, "romance_court": 6, "harem_yuri": 6,
+                "isekai": 4,
+                "scifi_mecha": 3, "scifi": 3, "history_military": 3, "history_mil": 3, "vrmmo_game": 3, "vrmmo": 3,
+                "urban_action": 1, "urban_ability": 1, "yokai_occult": 1, "yokai": 1,
+                "supernatural_youth": 0, "light_fable": 0,
             }
             aid = cat_default_arch.get(cid, 6)
 
@@ -1861,7 +1876,19 @@ class LightNovelEngine:
                     },
                     "excerpt": "\n".join(out_p)[:ex_len + 120],
                 })
-            return {"count": len(items), "filters": {"query": query, "category": cid, "archetype_id": archetype_id, "subset": subset}, "excerpts": items}
+            lite_no_text = (not has_samples) and all(not it["excerpt"] for it in items)
+            result = {
+                "count": len(items),
+                "filters": {"query": query, "category": cid, "archetype_id": archetype_id, "subset": subset},
+                "lite_mode_no_raw_text": lite_no_text,
+                "excerpts": items,
+            }
+            if lite_no_text:
+                result["note"] = (
+                    "当前挂载的是零版权脱敏精简统计库（不含任何受版权保护原文）；已返回匹配作品的匿名代称与完整语言学风格指纹供参考。"
+                    "如需检索原文片段，请通过 --data-root 或 LIGHTNOVEL_DATA_ROOT 指向自有本地合规语料库。"
+                )
+            return result
         finally:
             cc.close()
 

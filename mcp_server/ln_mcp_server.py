@@ -4,15 +4,15 @@
 
 基于 3,777 部轻小说（精华 665 / 去精 3,112 / 整体 3,777）的四视角防循环语义分析底座，
 遵循方案 A「文风原型 × 题材语汇」正交解耦矩阵，向 AI 暴露：
-- 9 个专业轻小说写作工具 (Tools)
+- 10 个专业轻小说写作工具 (Tools)
 - 2 个只读语义知识资源 (Resources)
 - 3 个端到端写作/精修工作流指令模板 (Prompts)
 
 运行方式：
-- stdio (默认，供 MCP Client / Claude Desktop / Cursor / Codex 直接挂载):
+- stdio (默认，供 MCP Client / Claude Desktop / Cursor / Codex 直接挂载，自动优先使用内置 pretrained_data/):
     python ln_mcp_server.py
-- 可选指定数据目录（默认读取环境变量 LIGHTNOVEL_DATA_ROOT 或 ./data）:
-    python ln_mcp_server.py --data-root "./data"
+- 可选指定数据目录（默认读取环境变量 LIGHTNOVEL_DATA_ROOT、内置 ./pretrained_data 或 ./data）:
+    python ln_mcp_server.py --data-root "./pretrained_data"
 """
 
 import argparse
@@ -53,7 +53,7 @@ def create_server(data_root: str = DEFAULT_DATA_ROOT) -> MCPServer:
         return json.dumps(obj, ensure_ascii=False, indent=2)
 
     # =================================================================
-    # 9 个核心写作辅助 Tools
+    # 10 个核心写作辅助 Tools
     # =================================================================
 
     @mcp.tool()
@@ -287,7 +287,7 @@ def create_server(data_root: str = DEFAULT_DATA_ROOT) -> MCPServer:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="轻小说写作辅助 MCP Server (lightnovel-mcp)")
-    parser.add_argument("--data-root", default=DEFAULT_DATA_ROOT, help="轻小说数据根目录（默认 ./data 或环境变量 LIGHTNOVEL_DATA_ROOT）")
+    parser.add_argument("--data-root", default=DEFAULT_DATA_ROOT, help="轻小说数据根目录（默认自动探测内置 ./pretrained_data，可由环境变量 LIGHTNOVEL_DATA_ROOT 覆盖）")
     parser.add_argument("--transport", default="stdio", choices=["stdio", "sse", "streamable-http"], help="MCP 传输协议")
     args = parser.parse_args()
 

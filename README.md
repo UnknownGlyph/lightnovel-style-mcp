@@ -4,7 +4,8 @@
 面向中文轻小说语料的**防循环多维度分类、词义分析、无监督文风原型聚类与写作辅助 MCP Server**完整工程工具链。
 
 > **版权与合规声明（Compliance & Disclaimer）**  
-> 本仓库**仅包含中立的自然语言处理、统计学文风分析源码、示例配置模板与零版权合成演示生成器**。本仓库**不包含、不分发、不提供**任何受版权保护的轻小说文本、原始压缩包、作品正文数据库、第三方站点抓取清单或个人隐私路径。使用完整语料分析流程时，请通过环境变量（`LN_ARCHIVE_PATH` / `LN_DATA_ROOT` / `LIGHTNOVEL_DATA_ROOT`）自行提供合法授权的本地中文文本语料。
+> 本仓库仅包含中立的自然语言处理、统计学文风分析源码、示例配置模板、零版权合成演示生成器，以及一份**严格脱敏的预训练纯统计底座 `pretrained_data/`（总计 12.00 MB）**。  
+> `pretrained_data/` **不包含任何受版权保护的小说正文、原文摘录、真实作品书名、作者原名、原始压缩包、第三方站点抓取清单或个人隐私路径**（全部作品均已匿名化为 `Work_0001`..`Work_3777`，作者匿名化为哈希代称 `Author_xxxxxx`，`opening_excerpt` 全部为空，仅保留数值语言学分布、词性/搭配统计与 100 维词向量）。如需使用完整语料分析与原文范例检索流程，请通过环境变量（`LN_ARCHIVE_PATH` / `LN_DATA_ROOT` / `LIGHTNOVEL_DATA_ROOT`）自行提供合法授权的本地中文文本语料。
 
 ---
 
@@ -58,10 +59,20 @@ lightnovel-style-mcp/
 ├── semantic_analyze.py             # 阶段二：四视角交叉验证、NMF、PPMI-SVD 词向量与 7 原型聚类
 ├── export_semantic_workbench.py    # 阶段二：生成离线交互式多视角裁决工作台与详报
 ├── config_examples/                # 全部采用代称的本地可选配置模板 (*.example.json)
+├── scripts/
+│   └── export_lite_db.py           # 从完整本地库一键构建 <=20MB 零版权脱敏精简统计底座
+├── pretrained_data/                # 开箱即用的 12.00 MB 零版权预训练统计底座（全匿名、零原文）
+│   ├── metadata/
+│   │   ├── catalog.db              # 精简脱敏 3,777 部数值指纹与分类/分层元数据 (1.05 MB)
+│   │   ├── semantic.db             # 四视角交叉验证、7大原型、马尔可夫矩阵与词性/搭配统计 (3.03 MB)
+│   │   └── ln_embeddings.npz       # 三套 100 维无损 float32 PPMI-SVD 词向量 (7.91 MB)
+│   └── semantic/
+│       └── mcp_style_decision.json # 默认生效的方案 A 正交解耦风格裁决配置 (7 KB)
 └── mcp_server/
-    ├── ln_engine.py                # 核心多维文风、长度校准信息熵、套话扫描与词向量引擎
-    ├── ln_mcp_server.py            # 生产级 MCP Server (9 Tools / 2 Resources / 3 Prompts)
+    ├── ln_engine.py                # 核心多维文风、长度校准信息熵、反LLM AI味雷达与词向量引擎
+    ├── ln_mcp_server.py            # 生产级 MCP Server (10 Tools / 2 Resources / 3 Prompts)
     ├── cli.py                      # 脱离 MCP 客户端的独立命令行调试工具
+    ├── mcp_call.py                 # Windows PowerShell 零引号陷阱 MCP stdio 协议调用桥接
     ├── generate_demo_fixture.py    # 零版权合成演示数据集生成器
     ├── test_mcp_suite.py           # 真实 MCP stdio 协议端到端自动化测试套件
     └── mcp_config.example.json     # 通用 MCP 客户端挂载配置模板
@@ -69,7 +80,7 @@ lightnovel-style-mcp/
 
 ---
 
-## 快速开始（零外部语料即可验证）
+## 快速开始（内置 12 MB 预训练底座，克隆即用）
 
 ### 1. 安装依赖
 
@@ -77,28 +88,36 @@ lightnovel-style-mcp/
 pip install -r requirements.txt
 ```
 
-### 2. 一键运行零版权合成演示与 MCP 端到端测试
+### 2. 直接使用内置预训练统计底座（无需自备语料）
 
-无需任何第三方文本语料，测试脚本会自动在临时目录构建合成演示数据集，并以真实子进程 `stdio` 客户端拉起 `ln_mcp_server.py`，校验全部 **9 个 Tools、2 个 Resources、3 个 Prompts** 以及原创优劣草稿对照评分：
+仓库已内置脱敏精简统计库 `pretrained_data/`（合计 **12.00 MB**，完整保留 3,777 部样本的 7 大文风原型分布、6 词性槽 Log-Odds 词库、5×5 话语马尔可夫转移矩阵与 100 维双语料词向量，且零版权原文）。`ln_mcp_server.py` 与 `cli.py` 默认会自动探测并挂载该目录：
+
+```bash
+# 直接调用独立 CLI（自动加载 ./pretrained_data）
+python mcp_server/cli.py list
+python mcp_server/cli.py word 愤怒
+python mcp_server/cli.py blueprint --category romcom --archetype 1 --opening
+python mcp_server/cli.py aicheck your_draft.txt
+
+# 在真实 3,777 部脱敏简化库上运行全部 10 Tools + 2 Resources + 3 Prompts 的 MCP stdio 端到端测试
+python mcp_server/test_mcp_suite.py --data-root ./pretrained_data --work-a Work_1459 --work-b Work_1843
+```
+
+> 注：在 `pretrained_data/` 精简模式下，`find_reference_excerpts` 会优雅降级为仅返回匿名代称与完整语言学风格指纹（不返回原文片段）；其余 9 个核心写作/体检/换词/反 AI 味工具与完整本地库逐位 100% 精度一致。
+
+### 3. 运行零版权合成夹具独立测试（可选）
+
+也可在临时目录自动构建合成演示数据集，校验全部 **10 个 Tools、2 个 Resources、3 个 Prompts**：
 
 ```bash
 python mcp_server/test_mcp_suite.py
-```
-
-也可以生成本地演示目录供独立 CLI 试用：
-
-```bash
-python mcp_server/generate_demo_fixture.py ./demo_data
-python mcp_server/cli.py --data-root ./demo_data list
-python mcp_server/cli.py --data-root ./demo_data word 愤怒
-python mcp_server/cli.py --data-root ./demo_data blueprint --ref Demo_Work_romcom_A6 --opening
 ```
 
 ---
 
 ## 挂载到 AI 客户端 (MCP)
 
-参考 [mcp_server/mcp_config.example.json](mcp_server/mcp_config.example.json)，将占位符替换为你的本机 Python 路径、仓库路径及数据根目录 `<DATA_ROOT>`（可指向 `./demo_data` 或自行分析生成的合法本地数据目录）：
+参考 [mcp_server/mcp_config.example.json](mcp_server/mcp_config.example.json)，将占位符替换为你的本机 Python 路径与仓库路径即可开箱挂载内置 `pretrained_data/`（也可把 `--data-root` 与 `LIGHTNOVEL_DATA_ROOT` 指向自行分析生成的本地合规数据目录）：
 
 ```json
 {
@@ -108,11 +127,11 @@ python mcp_server/cli.py --data-root ./demo_data blueprint --ref Demo_Work_romco
       "args": [
         "<REPO_ROOT>/mcp_server/ln_mcp_server.py",
         "--data-root",
-        "<DATA_ROOT>"
+        "<REPO_ROOT>/pretrained_data"
       ],
       "env": {
         "PYTHONIOENCODING": "utf-8",
-        "LIGHTNOVEL_DATA_ROOT": "<DATA_ROOT>"
+        "LIGHTNOVEL_DATA_ROOT": "<REPO_ROOT>/pretrained_data"
       }
     }
   }

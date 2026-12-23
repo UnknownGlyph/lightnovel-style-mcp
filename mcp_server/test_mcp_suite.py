@@ -92,7 +92,7 @@ async def run_mcp_protocol_e2e(data_root: str, sample_work_a: str, sample_work_b
             sinfo = getattr(init_res, "server_info", None) or getattr(init_res, "serverInfo", None)
             print(f"[PASS] MCP stdio 握手成功 ({time.time()-t0:.2f}s) | server={sinfo.name}")
 
-            # 1. 验证 9 个 Tools
+            # 1. 验证 10 个 Tools
             tools_res = await session.list_tools()
             tool_names = sorted(t.name for t in tools_res.tools)
             expected_tools = sorted([
@@ -125,7 +125,7 @@ async def run_mcp_protocol_e2e(data_root: str, sample_work_a: str, sample_work_b
             assert "audit_draft" in pr_rendered.messages[0].content.text
             print("[PASS] 3 个 MCP Prompts 注册与渲染正常")
 
-            # 4. 逐一调用全部 9 个 Tools
+            # 4. 逐一调用全部 10 个 Tools
             r1 = json.loads(_extract_text(await session.call_tool("list_styles_and_genres", {})))
             assert len(r1["genres_12"]) == 12 and len(r1["style_archetypes_7"]) == 7
             print("[PASS] Tool 1 list_styles_and_genres")

@@ -40,3 +40,12 @@ mcp_style_decision.json
 mcp_config.json
 .env
 .env.*
+
+# 放行内置 <=20MB 零版权脱敏预训练统计底座（不含任何版权原文、真实书名或本机路径）
+!pretrained_data/
+!pretrained_data/metadata/
+!pretrained_data/metadata/catalog.db
+!pretrained_data/metadata/semantic.db
+!pretrained_data/metadata/ln_embeddings.npz
+!pretrained_data/semantic/
+!pretrained_data/semantic/mcp_style_decision.json
